@@ -599,6 +599,7 @@ def get_attendance_overview():
 async def recognize_face(
     frame: UploadFile = File(...),
     role: str = Form("Admin"),
+    allowedClasses: Optional[str] = Form(None),
     lat: Optional[float] = Form(None),
     lng: Optional[float] = Form(None),
 ):
@@ -676,6 +677,26 @@ async def recognize_face(
             "faceUpdatedAt": today_iso(0),
             "parentPhone": "",
         }
+
+    # Validasi ABAC cakupan kelas Guru sebelum mencatat presensi
+    if role == "Guru" and allowedClasses:
+        try:
+            parsed_allowed = json.loads(allowedClasses)
+            if (
+                isinstance(parsed_allowed, list)
+                and "*" not in parsed_allowed
+                and matched_student.get("className") not in parsed_allowed
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail=(
+                        f"Pemindaian wajah lintas kelas ditolak (ABAC): "
+                        f"murid berada di kelas {matched_student.get('className')}, "
+                        f"di luar kelas ampuan Anda ({', '.join(str(c) for c in parsed_allowed)})."
+                    ),
+                )
+        except json.JSONDecodeError:
+            pass
 
     today = today_iso(0)
     all_records = read_json(ATTENDANCE_FILE, list)
